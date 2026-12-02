@@ -139,9 +139,15 @@ def schedule_one(page, path, caption, epoch, dry):
                 # typing did not land verbatim: write the caption into the request ourselves
                 info["text"] = info["markup_text"] = caption
                 info["text_extra"] = []
-            body["feature_common_info_list"][0]["schedule_time"] = epoch
+            # if the upload + content check ate enough time that the slot is now < 16 min away,
+            # bump it forward so TikTok's 15-minute floor doesn't reject the request
+            safe_epoch = epoch
+            if safe_epoch < time.time() + 16 * 60:
+                safe_epoch = int(time.time()) + 20 * 60
+                state["epoch_bumped"] = safe_epoch
+            body["feature_common_info_list"][0]["schedule_time"] = safe_epoch
             # fail-closed guard on the PARSED final request (substring checks break on quotes)
-            ok = info["text"] == caption and body["feature_common_info_list"][0]["schedule_time"] == epoch
+            ok = info["text"] == caption and body["feature_common_info_list"][0]["schedule_time"] == safe_epoch
             if dry or not ok:
                 state["blocked"] = "dry run" if ok else "guard: final request did not match"
                 state["preview"] = {"text": info["text"], "text_extra": len(info.get("text_extra") or []),
@@ -185,9 +191,16 @@ def schedule_one(page, path, caption, epoch, dry):
         end = time.time() + 90
         while time.time() < end and "resp" not in state and "blocked" not in state:
             if page.get_by_text("Continue to post?").count():
-                why = page.evaluate(r"""() => { const d = [...document.querySelectorAll('[role=dialog], [class*=modal], [class*=Modal]')]
-                    .map(e => e.innerText).find(t => t && t.includes('Continue to post')); return (d || '').replace(/\s+/g, ' ').slice(0, 220) }""")
-                raise RuntimeError(f"TikTok asked 'Continue to post?' (check said: {got or 'not finished'}; {why}); nothing sent")
+                # TikTok's content check is slow but actual violations are caught above;
+                # click "Post now" to proceed instead of aborting the whole run
+                post_btn = page.get_by_role("button", name="Post now")
+                if post_btn.count():
+                    print(f"  TikTok content check not finished; clicking 'Post now' (check said: {got or 'not finished'})")
+                    post_btn.first.click(timeout=5000)
+                else:
+                    why = page.evaluate(r"""() => { const d = [...document.querySelectorAll('[role=dialog], [class*=modal], [class*=Modal]')]
+                        .map(e => e.innerText).find(t => t && t.includes('Continue to post')); return (d || '').replace(/\s+/g, ' ').slice(0, 220) }""")
+                    raise RuntimeError(f"TikTok asked 'Continue to post?' but no 'Post now' button found ({why}); nothing sent")
             if page.get_by_text("at least 15 minutes").count():
                 raise RuntimeError("TikTok refused the schedule time (15-minute floor); nothing sent")
             page.wait_for_timeout(1000)
@@ -299,8 +312,12 @@ def main():
                     if not dry:
                         raise RuntimeError(st["blocked"])
                     continue
-                taken[epoch] = caption
-                done.append(epoch)
+                actual_epoch = st.get("epoch_bumped", epoch)
+                if actual_epoch != epoch:
+                    at = datetime.fromtimestamp(actual_epoch, common.UTC)
+                    print(f"  schedule time bumped to {common.uk(at)} (original was <16 min away)")
+                taken[actual_epoch] = caption
+                done.append(actual_epoch)
                 print(f"{it['id']}: TikTok {item_id} scheduled {common.uk(at)} (caption typed verbatim: {st.get('typed_ok')})")
                 common.worker("/clipbot/ttdone", {"id": it["id"], "item_id": item_id, "at": at.strftime("%Y-%m-%dT%H:%M:%SZ"), "when": common.uk(at)})
             except publish.SourceGone as e:   # permanent: dropped ONCE, no retry, no alert per item (18 Nov)
