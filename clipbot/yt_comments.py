@@ -49,6 +49,40 @@ def clip_title(t):
     return re.sub(r"#\S+", "", t).strip()
 
 
+def seconds(iso):
+    m = re.fullmatch(r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?", iso or "")
+    return sum(int(x or 0) * k for x, k in zip(m.groups(), (86400, 3600, 60, 1))) if m else 0
+
+
+def short_key(v):
+    """(clip id, title for the comment) of one of our Shorts, else None. ClipBot's uploads carry a clipbot:<id> line in the
+    description; the laptop Studio's (since 20 Nov) carry only a hidden cb<12 hex> tag, so they never got a comment."""
+    sn = v["snippet"]
+    m = re.search(r"^clipbot:(\S+)$", sn.get("description", ""), re.M)
+    if m:
+        return m.group(1), clip_title(sn["title"])
+    tag = next((t for t in sn.get("tags", []) if re.fullmatch(r"cb[0-9a-f]{12}", t)), None)
+    if tag and 0 < seconds(v.get("contentDetails", {}).get("duration")) <= 180:   # Studio tags its episodes too
+        return tag, clip_title(sn["title"]).split(" | ")[0].strip()               # "Hook | Game | Brand" -> "Hook"
+    return None
+
+
+def recent(pages=2):
+    """Newest 100 uploads: a bulk upload of 30 scheduled Shorts pushed the one that just went public out of the newest 25."""
+    ids, tok = [], None
+    for _ in range(pages):
+        r = api("playlistItems", part="contentDetails", playlistId="UU" + common.CHANNEL_ID[2:], maxResults=50,
+                **({"pageToken": tok} if tok else {}))
+        ids += [i["contentDetails"]["videoId"] for i in r.get("items", [])]
+        tok = r.get("nextPageToken")
+        if not tok:
+            break
+    ids, out = list(dict.fromkeys(ids)), []
+    for k in range(0, len(ids), 50):
+        out += api("videos", part="snippet,status,contentDetails", id=",".join(ids[k:k + 50])).get("items", [])
+    return out
+
+
 def ours_already(vid):
     r = api("commentThreads", part="snippet", videoId=vid, maxResults=50, order="time")
     return any(c["snippet"]["topLevelComment"]["snippet"].get("authorChannelId", {}).get("value") == common.CHANNEL_ID
@@ -63,25 +97,23 @@ def main():
     me = api("channels", part="id", mine="true").get("items", [])
     if not me or me[0]["id"] != common.CHANNEL_ID:
         raise SystemExit(f"WRONG CHANNEL on the comment token ({me[0]['id'] if me else 'none'}), expected {common.CHANNEL_ID}. Nothing posted.")
-    pl = "UU" + common.CHANNEL_ID[2:]
-    ids = [i["contentDetails"]["videoId"] for i in api("playlistItems", part="contentDetails", playlistId=pl, maxResults=25).get("items", [])]
-    vids = api("videos", part="snippet,status", id=",".join(ids)).get("items", []) if ids else []
+    vids = recent()
     now = datetime.now(common.UTC)
     due = []
     for v in vids:
-        m = re.search(r"^clipbot:(\S+)$", v["snippet"].get("description", ""), re.M)
+        k = short_key(v)
         live = datetime.fromisoformat(v["snippet"]["publishedAt"].replace("Z", "+00:00"))
-        if m and v["status"].get("privacyStatus") == "public" and now - live <= WINDOW:
-            due.append((v, m.group(1)))
-    print(f"{len(vids)} recent uploads, {len(due)} ClipBot Shorts public in the last {WINDOW.seconds // 3600} h")
+        if k and v["status"].get("privacyStatus") == "public" and now - live <= WINDOW:
+            due.append((v, *k))
+    print(f"{len(vids)} recent uploads, {len(due)} of our Shorts public in the last {WINDOW.seconds // 3600} h")
     failed = []
-    for v, key in due:
+    for v, key, title in due:
         vid = v["id"]
         try:
             if ours_already(vid):
                 print(f"{vid}: already has our comment")
                 continue
-            text = common.promo_comment(clip_title(v["snippet"]["title"]), key, link=LINK)
+            text = common.promo_comment(title, key, link=LINK)
             legacy.check(text, where=key)
             if dry:
                 print(f"{vid}: DRY, not posted: {json.dumps(text, ensure_ascii=False)}")
