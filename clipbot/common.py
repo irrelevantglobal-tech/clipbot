@@ -503,25 +503,42 @@ _OTHER_GAME = re.compile(r"(?i)(?<![A-Za-z0-9])#?(gtav|gta5|gtaonline|seaofthiev
 _OLD_LIVE = re.compile(r"(?i)live on twitch|twinkiesghost|twitch\.tv")
 
 
+_SERIES_TAG = re.compile(r"(?i)#((?:gta|uncharted)\w*)")   # tags that name one of his game series
+
+
+def _squash(t):
+    return re.sub(r"[^a-z0-9]", "", str(t or "").lower())
+
+
 def copy_problems(it):
     """Leon's 19 Nov copy rules, checked on the FINISHED item (boss 23 Nov: 18 queued rows all failed them). [] = clean.
-    Never on an item that has no copy_std: that alone is a refusal."""
+    Never on an item that has no copy_std: that alone is a refusal.
+    Owner 6 Dec: the game-tag rule follows the item's OWN game (set from the stream's category), not GTA 6 for everything."""
     out = []
     texts = [str(it.get(k) or "") for k in ("title", "description", "tiktok_caption", "ig_caption", "tiktok_hook", "ig_hook", "x_text")]
-    tags = [str(t) for k in ("hashtags", "tiktok_hashtags", "ig_hashtags") for t in (it.get(k) or [])]
+    lists = ("hashtags", "tiktok_hashtags", "ig_hashtags")
+    tags = [str(t) for k in lists for t in (it.get(k) or [])]
     blob = " ".join(texts + tags)
-    if _OTHER_GAME.search(blob):
+    game = str(it.get("game") or "").strip() or "GTA 6"        # no game on the item: the strict GTA 6 rule, as before
+    own, gta = _squash(game), _squash(game) in ("gta6", "gtavi", "grandtheftautovi")
+    if any(not (own.startswith(_squash(m.group(1))) and not gta) for m in _OTHER_GAME.finditer(blob)):
+        out.append("another game's name or tag")
+    elif any(("gta" if gta else re.match(r"gta|uncharted|", own).group(0) or "-") != re.match(r"(?i)gta|uncharted", m.group(1)).group(0).lower()
+             for m in _SERIES_TAG.finditer(blob)):
         out.append("another game's name or tag")
     if _OLD_LIVE.search(blob):
         out.append("old Twitch line or handle")
-    if os.environ.get("CLIPBOT_GTA6_ONLY") == "1":   # set in the posting workflows: every caption says GTA 6
-        for k in ("hashtags", "tiktok_hashtags", "ig_hashtags"):   # each platform's own list, when it has one
-            if it.get(k) and not {"#gta6", "#gtavi"} <= {str(t).lower() for t in it[k]}:
-                out.append(f"{k}: missing #GTA6 #GTAVI")
-        if not any(it.get(k) for k in ("hashtags", "tiktok_hashtags", "ig_hashtags")):
+    if os.environ.get("CLIPBOT_GTA6_ONLY") == "1":   # set in the posting workflows: every caption names its game
+        need = "#GTA6 #GTAVI" if gta else f"a {game} tag"
+        for k in lists:                              # each platform's own list, when it has one
+            have = {_squash(t) for t in it.get(k) or []}
+            if have and not ({"gta6", "gtavi"} <= have if gta else any(len(t) >= 4 and own.startswith(t) for t in have)):
+                out.append(f"{k}: missing {need}")
+        if not any(it.get(k) for k in lists):
             out.append("no hashtags")
-        if not re.match(r"(?i)\s*GTA ?(6|VI)(?![A-Za-z0-9])", str(it.get("title") or "")):
-            out.append("title does not say GTA 6")
+        title = str(it.get("title") or "")
+        if not (re.match(r"(?i)\s*GTA ?(6|VI)(?![A-Za-z0-9])", title) if gta else _squash(title).startswith(own)):
+            out.append(f"title does not say {game}")
     return out
 
 
