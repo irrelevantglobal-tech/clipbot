@@ -24,6 +24,11 @@ from . import common, legacy
 
 WINDOW = timedelta(hours=12)       # only Shorts that went public this recently (covers late cron runs)
 LINK = f"https://{common.live_url()}" if common.live_url() else common.live_text()   # Leon: Kick (owner 18 Nov)
+# Owner 2026-12-14: "all the gta 6 episodes [need] pinned comments with all my socials". The approved text lives in the
+# YT_EP_COMMENT secret (this repo is public: no handles here), with {n} for the Part number so no two are identical.
+# Episodes go public one a day for weeks, so they get a wider window; publishedAt moves to the go-live time.
+EP_WINDOW = timedelta(hours=72)
+EP_TITLE = re.compile(r"^GTA 6 Part (\d+)\b", re.I)
 _tok = {}
 
 
@@ -67,8 +72,22 @@ def short_key(v):
     return None
 
 
-def recent(pages=2):
-    """Newest 100 uploads: a bulk upload of 30 scheduled Shorts pushed the one that just went public out of the newest 25."""
+def episode_key(v):
+    """("ep<Part>", Part) for a long GTA 6 episode, else None. Shorts and full-stream uploads are not episodes."""
+    m = EP_TITLE.match(v["snippet"].get("title", ""))
+    if m and seconds(v.get("contentDetails", {}).get("duration")) > 180:
+        return "ep" + m.group(1), m.group(1)
+    return None
+
+
+def episode_text(part):
+    t = (os.environ.get("YT_EP_COMMENT") or "").replace("\r\n", "\n").strip()
+    return t.replace("{n}", part) if "{n}" in t else ""
+
+
+def recent(pages=6):
+    """Newest 300 uploads: a bulk upload of 30 scheduled Shorts pushed the one that just went public out of the newest 25,
+    and scheduled episodes sit up to ~290 deep (12 units a run)."""
     ids, tok = [], None
     for _ in range(pages):
         r = api("playlistItems", part="contentDetails", playlistId="UU" + common.CHANNEL_ID[2:], maxResults=50,
@@ -104,16 +123,24 @@ def main():
         k = short_key(v)
         live = datetime.fromisoformat(v["snippet"]["publishedAt"].replace("Z", "+00:00"))
         if k and v["status"].get("privacyStatus") == "public" and now - live <= WINDOW:
-            due.append((v, *k))
-    print(f"{len(vids)} recent uploads, {len(due)} of our Shorts public in the last {WINDOW.seconds // 3600} h")
+            due.append((v, *k, False))
+    shorts = len(due)
+    ep_on = bool(episode_text("1"))
+    for v in vids if ep_on else []:
+        k = episode_key(v)
+        live = datetime.fromisoformat(v["snippet"]["publishedAt"].replace("Z", "+00:00"))
+        if k and v["status"].get("privacyStatus") == "public" and now - live <= EP_WINDOW:
+            due.append((v, *k, True))
+    print(f"{len(vids)} recent uploads, {shorts} of our Shorts public in the last {WINDOW.seconds // 3600} h, "
+          + (f"{len(due) - shorts} GTA 6 episodes public in the last {EP_WINDOW.days * 24} h" if ep_on else "episodes off (no YT_EP_COMMENT)"))
     failed = []
-    for v, key, title in due:
+    for v, key, title, ep in due:
         vid = v["id"]
         try:
             if ours_already(vid):
                 print(f"{vid}: already has our comment")
                 continue
-            text = common.promo_comment(title, key, link=LINK)
+            text = episode_text(title) if ep else common.promo_comment(title, key, link=LINK)
             legacy.check(text, where=key)
             if dry:
                 print(f"{vid}: DRY, not posted: {json.dumps(text, ensure_ascii=False)}")
