@@ -28,6 +28,7 @@ LINK = f"https://{common.live_url()}" if common.live_url() else common.live_text
 # YT_EP_COMMENT secret (this repo is public: no handles here), with {n} for the Part number so no two are identical.
 # Episodes go public one a day for weeks, so they get a wider window; publishedAt moves to the go-live time.
 EP_WINDOW = timedelta(hours=72)
+EP_PLAYLIST_TITLE = "GTA 6 Full Playthrough"
 EP_TITLE = re.compile(r"^GTA 6 Part (\d+)\b", re.I)
 _tok = {}
 
@@ -85,21 +86,42 @@ def episode_text(part):
     return t.replace("{n}", part) if "{n}" in t else ""
 
 
-def recent(pages=6):
-    """Newest 300 uploads: a bulk upload of 30 scheduled Shorts pushed the one that just went public out of the newest 25,
-    and scheduled episodes sit up to ~290 deep (12 units a run)."""
+def playlist_ids(pl, pages):
     ids, tok = [], None
     for _ in range(pages):
-        r = api("playlistItems", part="contentDetails", playlistId="UU" + common.CHANNEL_ID[2:], maxResults=50,
-                **({"pageToken": tok} if tok else {}))
+        r = api("playlistItems", part="contentDetails", playlistId=pl, maxResults=50, **({"pageToken": tok} if tok else {}))
         ids += [i["contentDetails"]["videoId"] for i in r.get("items", [])]
         tok = r.get("nextPageToken")
         if not tok:
             break
+    return ids
+
+
+def details(ids):
     ids, out = list(dict.fromkeys(ids)), []
     for k in range(0, len(ids), 50):
         out += api("videos", part="snippet,status,contentDetails", id=",".join(ids[k:k + 50])).get("items", [])
     return out
+
+
+def recent(pages=2):
+    """Newest 100 uploads: a bulk upload of 30 scheduled Shorts pushed the one that just went public out of the newest 25."""
+    return details(playlist_ids("UU" + common.CHANNEL_ID[2:], pages))
+
+
+def episode_videos():
+    """The episodes, from their own playlist: the uploads list silently leaves videos out (15 Dec: 23 of 89 scheduled
+    Parts, the next one due included). Raises if the playlist is not there, so a rename is reported, not skipped."""
+    tok = None
+    for _ in range(10):
+        r = api("playlists", part="snippet", mine="true", maxResults=50, **({"pageToken": tok} if tok else {}))
+        for p in r.get("items", []):
+            if p["snippet"]["title"].startswith(EP_PLAYLIST_TITLE):
+                return details(playlist_ids(p["id"], 10))
+        tok = r.get("nextPageToken")
+        if not tok:
+            break
+    raise RuntimeError(f"no playlist called '{EP_PLAYLIST_TITLE}...': episode comments not checked")
 
 
 def ours_already(vid):
@@ -125,15 +147,20 @@ def main():
         if k and v["status"].get("privacyStatus") == "public" and now - live <= WINDOW:
             due.append((v, *k, False))
     shorts = len(due)
-    ep_on = bool(episode_text("1"))
-    for v in vids if ep_on else []:
+    ep_on, eps, failed = bool(episode_text("1")), [], []
+    if ep_on:
+        try:
+            eps = episode_videos()
+        except Exception as e:      # the Shorts still get theirs
+            print(f"episodes: FAILED {str(e)[:300]}")
+            failed.append(f"episodes: {str(e)[:150]}")
+    for v in eps:
         k = episode_key(v)
         live = datetime.fromisoformat(v["snippet"]["publishedAt"].replace("Z", "+00:00"))
         if k and v["status"].get("privacyStatus") == "public" and now - live <= EP_WINDOW:
             due.append((v, *k, True))
     print(f"{len(vids)} recent uploads, {shorts} of our Shorts public in the last {WINDOW.seconds // 3600} h, "
-          + (f"{len(due) - shorts} GTA 6 episodes public in the last {EP_WINDOW.days * 24} h" if ep_on else "episodes off (no YT_EP_COMMENT)"))
-    failed = []
+          + (f"{len(eps)} in the episode playlist, {len(due) - shorts} GTA 6 episodes public in the last {EP_WINDOW.days * 24} h" if ep_on else "episodes off (no YT_EP_COMMENT)"))
     for v, key, title, ep in due:
         vid = v["id"]
         try:

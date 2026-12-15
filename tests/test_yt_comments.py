@@ -23,4 +23,16 @@ assert y.episode_key(v("[2026-11-18] GTA 6 LAUNCH MARATHON DAY 1", dur="PT5H")) 
 os.environ.pop("YT_EP_COMMENT", None); assert y.episode_text("3") == ""
 os.environ["YT_EP_COMMENT"] = "no number"; assert y.episode_text("3") == ""
 os.environ["YT_EP_COMMENT"] = "Thanks for Part {n}!\r\nline 2\n"; assert y.episode_text("3") == "Thanks for Part 3!\nline 2"
+# episodes come from their playlist (the uploads list leaves some out); no playlist = an error, never a silent zero
+real = y.api
+y.api = lambda path, **q: {"playlists": {"items": [{"id": "P", "snippet": {"title": "GTA 6 Full Playthrough | X"}}]},
+                           "playlistItems": {"items": [{"contentDetails": {"videoId": "a"}}]}, "videos": {"items": [{"id": q.get("id")}]}}[path]
+assert y.episode_videos() == [{"id": "a"}]
+y.api = lambda path, **q: {"items": []}
+try:
+    y.episode_videos()
+    raise SystemExit("missing playlist was not reported")
+except RuntimeError:
+    pass
+y.api = real
 print("ok")
