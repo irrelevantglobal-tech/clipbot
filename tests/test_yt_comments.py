@@ -19,6 +19,10 @@ assert y.short_key(v("Hand upload", tags=["cbradio"])) is None
 assert y.seconds("PT1M5S") == 65 and y.seconds("P1DT1S") == 86401 and y.seconds("") == 0
 assert y.episode_key(v("GTA 6 Part 12 - A Bad Night", dur="PT1H5M")) == ("ep12", "12")
 assert y.episode_key(v("GTA 6 Part 12 - Short cut", dur="PT50S")) is None
+assert y.episode_key(v("A Bad Night | GTA 6 First Playthrough Ep 12 | GigglesGhost", dur="PT1H5M")) == ("ep12", "12")
+assert y.episode_key(v("A Bad Night | GTA 6 Ep 7", dur="PT1H5M")) == ("ep7", "7")
+assert y.episode_key(v("A Bad Night | GTA 6 First Playthrough Ep 12 | GigglesGhost", dur="PT40S")) is None
+assert y.episode_key(v("Boarding a Moving Plane | GTA 6 | GigglesGhost", dur="PT1H5M")) is None
 assert y.episode_key(v("[2026-11-18] GTA 6 LAUNCH MARATHON DAY 1", dur="PT5H")) is None
 os.environ.pop("YT_EP_COMMENT", None); assert y.episode_text("3") == ""
 os.environ["YT_EP_COMMENT"] = "no number"; assert y.episode_text("3") == ""

@@ -1003,7 +1003,7 @@ def process(run, gpu, an, plans, lo, man, common, episodes):
 def draft_copy(run, m, episodes):
     """Private-upload copy until approval sets the real Part number (ep_publish rewrites both)."""
     p = m["plan"]
-    title = episodes.title_for(run.a.series, "?", p["title"]).replace("Part ?", "(draft)")
+    title = episodes.title_for(run.a.series, "?", p["title"]).replace("Part ?", "(draft)").replace("Ep ?", "(draft)")
     desc = episodes.description_for(p["description"].replace("Part {PART}.", "").strip(), [], m["marker"])
     return title, desc
 

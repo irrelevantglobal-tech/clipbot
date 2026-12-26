@@ -29,7 +29,7 @@ LINK = f"https://{common.live_url()}" if common.live_url() else common.live_text
 # Episodes go public one a day for weeks, so they get a wider window; publishedAt moves to the go-live time.
 EP_WINDOW = timedelta(hours=72)
 EP_PLAYLIST_TITLE = "GTA 6 Full Playthrough"
-EP_TITLE = re.compile(r"^GTA 6 Part (\d+)\b", re.I)
+EP_TITLE = re.compile(r"^GTA 6 Part (\d+)\b|\| GTA 6 (?:First Playthrough )?Ep (\d+)\b", re.I)   # old + 12-26 hook-first titles
 _tok = {}
 
 
@@ -75,9 +75,10 @@ def short_key(v):
 
 def episode_key(v):
     """("ep<Part>", Part) for a long GTA 6 episode, else None. Shorts and full-stream uploads are not episodes."""
-    m = EP_TITLE.match(v["snippet"].get("title", ""))
+    m = EP_TITLE.search(v["snippet"].get("title", ""))
     if m and seconds(v.get("contentDetails", {}).get("duration")) > 180:
-        return "ep" + m.group(1), m.group(1)
+        n = m.group(1) or m.group(2)
+        return "ep" + n, n
     return None
 
 

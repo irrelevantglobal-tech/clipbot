@@ -383,10 +383,18 @@ def episode_copy(series, text, stream_title, notes=()):
 
 
 def title_for(series, n, hook):
-    """`GTA 6 Part 3 - Hook` + ' | <brand>' only if it all fits in 100. Never trimmed to fit."""
-    base = f"{series} Part {n}" + (f" - {hook}" if hook else "")
-    suffix = f" | {common.BRAND}"
-    return base + suffix if len(base) + len(suffix) <= 100 else base
+    """Hook first, then the searched-for series tag (Leon 2026-12-26, from a vidIQ breakout scan):
+    `Hook | GTA 6 First Playthrough Ep 3 | <brand>`. Never trimmed to fit 100: the first form that
+    fits wins, dropping the brand, then 'First Playthrough', then falling back to `GTA 6 Part 3 - Hook`."""
+    brand = f" | {common.BRAND}"
+    if not hook:
+        tries = [f"{series} First Playthrough Ep {n}{brand}", f"{series} First Playthrough Ep {n}"]
+    else:
+        tries = [f"{hook} | {series} First Playthrough Ep {n}{brand}",
+                 f"{hook} | {series} First Playthrough Ep {n}",
+                 f"{hook} | {series} Ep {n}",
+                 f"{series} Part {n} - {hook}"]
+    return next((t for t in tries if len(t) <= 100), tries[-1])
 
 
 def description_for(desc, hashtags, marker):
@@ -602,7 +610,7 @@ def main():
         marker = f"{MARK}{a.vod}:{int(s)}"
         text = " ".join(w["w"] for w in words if s <= w["s"] < e)
         copy = episode_copy(a.series, text, v["title"], episode_notes(a.vod, s, e))
-        title = title_for(a.series, "?", copy["hook"]).replace("Part ?", "(draft)")
+        title = title_for(a.series, "?", copy["hook"]).replace("Part ?", "(draft)").replace("Ep ?", "(draft)")
         desc = description_for(copy["description"], copy["hashtags"], marker)
         probs = check_meta(title, desc)
         if probs:

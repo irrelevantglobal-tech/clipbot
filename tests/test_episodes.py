@@ -172,11 +172,15 @@ class Alignment(unittest.TestCase):
 
 class Copy(unittest.TestCase):
     def test_title_ends_with_the_brand_and_is_never_trimmed(self):
-        self.assertEqual(E.title_for("GTA 6", 3, "I Robbed A Bank"), f"GTA 6 Part 3 - I Robbed A Bank | {_ident.BRAND}")
-        long = E.title_for("GTA 6", 3, "x" * 85)
-        self.assertNotIn("|", long)
-        self.assertLessEqual(len(long), 100)
-        self.assertEqual(E.title_for("GTA 6", 12, ""), f"GTA 6 Part 12 | {_ident.BRAND}")
+        self.assertEqual(E.title_for("GTA 6", 3, "I Robbed A Bank"), f"I Robbed A Bank | GTA 6 First Playthrough Ep 3 | {_ident.BRAND}")
+        for k in (40, 60, 70, 85):                           # every hook the old format fitted still fits, never trimmed
+            t = E.title_for("GTA 6", 3, "x" * k)
+            self.assertLessEqual(len(t), 100)
+            self.assertIn("x" * k, t)
+        self.assertEqual(E.title_for("GTA 6", 3, "x" * 85), "x" * 85 + " | GTA 6 Ep 3")
+        self.assertEqual(E.title_for("GTA 6", 3, "x" * 90), "GTA 6 Part 3 - " + "x" * 90)
+        self.assertEqual(E.title_for("GTA 6", 3, "x" * 62), "x" * 62 + " | GTA 6 First Playthrough Ep 3")
+        self.assertEqual(E.title_for("GTA 6", 12, ""), f"GTA 6 First Playthrough Ep 12 | {_ident.BRAND}")
 
     def test_description_names_the_channel_and_only_known_handles(self):
         d = E.description_for("What happened.", ["#GTA6"], "clipbot:ep:1:0")
