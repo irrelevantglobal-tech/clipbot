@@ -22,6 +22,13 @@ class Text(unittest.TestCase):
         self.assertEqual(t, b.text_for(IT))
         self.assertLessEqual(len(b.text_for({**IT, "x_text": "W" * 900})), b.LIMIT)
 
+    def test_live_link_once(self):
+        with mock.patch.object(common, "live_url", lambda: "kick.test/me"):
+            t = b.text_for({**IT, "x_text": "Well that escalated quickly \U0001F480 kick.test/me #GTA6"})
+        self.assertEqual(t.count("kick.test/me"), 1)
+        self.assertTrue(t.startswith("Well that escalated quickly \U0001F480 #GTA6\n\nLive on "), t)
+        self.assertEqual([f["features"][0].get("uri") for f in b.facets(t)][0], "https://kick.test/me")
+
     def test_tags_not_doubled(self):
         t = b.text_for({k: v for k, v in IT.items() if k != "x_text"})
         self.assertEqual(t.lower().count("#gta6"), 1)
