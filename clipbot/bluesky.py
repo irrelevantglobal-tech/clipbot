@@ -108,8 +108,12 @@ def service_token(s, aud, lxm):
                 {"aud": aud, "lxm": lxm, "exp": int(time.time()) + 1500})["token"]
 
 
+def upload_limits(s):
+    return xrpc(VIDEO, "app.bsky.video.getUploadLimits", service_token(s, "did:web:video.bsky.app", "app.bsky.video.getUploadLimits"))
+
+
 def upload(s, path, name, tries=90, wait=5):
-    lim = xrpc(VIDEO, "app.bsky.video.getUploadLimits", service_token(s, "did:web:video.bsky.app", "app.bsky.video.getUploadLimits"))
+    lim = upload_limits(s)
     if not lim.get("canUpload"):
         raise RuntimeError(f"Bluesky will not take a video now: {lim.get('message') or lim.get('error') or 'no reason given'}"[:250])
     tok = service_token(s, "did:web:" + urllib.parse.urlparse(s["host"]).netloc, "com.atproto.repo.uploadBlob")
@@ -171,6 +175,11 @@ def main():
     if not (handle and password):
         print("no Bluesky login saved yet (owner: copy an app password, then double-click 'Set Bluesky password from clipboard')")
         return
+    if dry:                              # a dry run always proves the login and the video permission, even with nothing due
+        s = login(handle, password)
+        lim = upload_limits(s)
+        print(f"login OK, {len(recent_posts(s))} posts on the account, video upload allowed: {bool(lim.get('canUpload'))}"
+              + (f" ({lim.get('message') or lim.get('error')})" if not lim.get("canUpload") else ""))
     if not due or not common.pace_ok("bs"):
         return
     try:

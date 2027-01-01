@@ -66,7 +66,7 @@ class Run(unittest.TestCase):
             def now(cls, tz=None):
                 return dt.datetime.fromisoformat(now)
         p = {"login": mock.Mock(return_value=S), "recent_posts": mock.Mock(return_value=list(posts)), "xrpc": xrpc,
-             "upload": mock.Mock(return_value={"ref": 1}), "size_of": lambda q: {"width": 9, "height": 16}, "datetime": Now, **over}
+             "upload": mock.Mock(return_value={"ref": 1}), "upload_limits": mock.Mock(return_value={"canUpload": True}), "size_of": lambda q: {"width": 9, "height": 16}, "datetime": Now, **over}
         e = {"BSKY_HANDLE": "me.test", "BSKY_APP_PASSWORD": "x", "BSKY_DRY": "0", **(env or {})}
         code = 0
         with mock.patch.multiple(b, **p), mock.patch.object(common, "worker", worker), mock.patch.object(common, "copy_ok", lambda i: True), \
@@ -100,6 +100,14 @@ class Run(unittest.TestCase):
         for kw in ({"env": {"BSKY_DRY": "1"}}, {"env": {"BSKY_APP_PASSWORD": ""}}, {"pace": False},
                    {"now": "2027-01-01T15:00:00+00:00"}, {"now": "2027-01-09T15:00:00+00:00"}):
             self.assertEqual(self.made(self.run_main(**kw)[1]), [], kw)
+
+    def test_dry_checks_login_even_with_nothing_due(self):
+        login = mock.Mock(return_value={"did": "did:plc:a", "token": "t", "host": "https://h.test"})
+        self.run_main(env={"BSKY_DRY": "1"}, items=(), login=login)
+        login.assert_called_once()
+        login.reset_mock()
+        self.run_main(items=(), login=login)
+        login.assert_not_called()
 
     def test_unreadable_posts_and_bad_login_stop(self):
         for over in ({"recent_posts": mock.Mock(side_effect=RuntimeError("x -> 500"))}, {"login": mock.Mock(side_effect=b.LoginNeeded("no"))}):

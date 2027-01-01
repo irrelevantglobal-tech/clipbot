@@ -58,6 +58,7 @@ jobs:
           q = json.load(sys.stdin)
           now = datetime.datetime.now(datetime.timezone.utc)
           print(sum(datetime.datetime.fromisoformat(i['at'].replace('Z', '+00:00')) <= now for i in q['items']))") || b=0
+          [ "${{ inputs.dry }}" = 1 ] && [ "$b" = 0 ] && b=check   # a dry run still tests the Bluesky login
           [ -n "$BSKY_APP_PASSWORD" ] || b=0
           echo "bluesky due: $b"; echo "b=$b" >> "$GITHUB_OUTPUT"
           echo "any=$([ "$n" != 0 ] || [ "$x" != 0 ] || [ "$b" != 0 ] && echo 1 || echo 0)" >> "$GITHUB_OUTPUT"
