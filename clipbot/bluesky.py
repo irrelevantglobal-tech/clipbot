@@ -62,9 +62,6 @@ def recent_posts(s, n=100):
 
 def text_for(it):
     """The X copy (hook + Kick link), plus up to 3 tags: Bluesky's gaming feeds are built on tags."""
-    live = common.live_url()
-    if live and it.get("x_text"):         # some captions carry the bare address already; x_text() adds the proper link line
-        it = {**it, "x_text": re.sub(r"\s*(?:https?://)?" + re.escape(live) + r"/?(?=\s|$)", "", it["x_text"], flags=re.I)}
     base = x.x_text(it)
     have = {t.lower() for t in re.findall(r"#\w+", base)}
     tags = [t for t in x.tags_for(it) if t.lower() not in have] if not have else []

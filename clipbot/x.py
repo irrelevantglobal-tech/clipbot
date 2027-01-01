@@ -75,6 +75,14 @@ def tags_for(it):
     return list(dict.fromkeys([*tags, "#" + common.LOGIN]))[:3]
 
 
+def drop_link(text):
+    """Owner 1 Jan 2027: the live address once per post. Some captions end with it already, and x_text() adds its own line."""
+    live = common.live_url()
+    if not live:
+        return text
+    return re.sub(r"\s*(?:https?://)?(?:www\.)?" + re.escape(live) + r"/?(?=\s*$|\s+#)", "", text, flags=re.I).strip()
+
+
 def x_text(it):
     # 19 Nov copy standard: X = the hook line (first line of the TikTok caption) + Kick link + tags; the title if no hook
     hook = (it.get("tiktok_caption") or "").split("\n")[0].strip()
@@ -82,7 +90,7 @@ def x_text(it):
     link = f"https://{common.live_url()}" if common.live_url() else common.live_text()
     tags = tags_for(it)
     if it.get("x_text"):   # Studio's X copy (24 Nov): ends in a question, because X ranks replies far above likes; no tags
-        title, tags = publish.mask(legacy.fix(str(it["x_text"])).strip()), []
+        title, tags = publish.mask(legacy.fix(drop_link(str(it["x_text"]))).strip()), []
     while True:
         tail = f"\n\nLive on {common.live_platform()}: {link}" + (f"\n\n{' '.join(tags)}" if tags else "")
         room = LIMIT - (len(tail) - len(link) + URL_LEN)

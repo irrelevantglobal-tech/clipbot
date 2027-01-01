@@ -70,6 +70,17 @@ class Copy24Nov(unittest.TestCase):
         self.assertEqual(out.split("\n\n")[-1].split(), ["#a", "#b", "#c", "#d", "#e"])
         self.assertIn("Live on Kick: kick.com/x", out)
 
+    def test_x_live_link_once(self):
+        from unittest import mock
+        from clipbot import x
+        with mock.patch.object(common, "live_url", lambda: "kick.test/me"):
+            for cap in ("Wild \U0001F480 kick.test/me #GTA6", "Wild https://kick.test/me", "Wild kick.test/me/", "Wild #GTA6"):
+                t = x.x_text({"title": "T", "x_text": cap})
+                self.assertEqual(t.count("kick.test/me"), 1, t)
+                self.assertTrue(t.startswith("Wild"), t)
+                self.assertTrue(t.endswith("https://kick.test/me"), t)
+            self.assertEqual(x.drop_link("see kick.test/me/clips now"), "see kick.test/me/clips now")
+
     def test_x_text_replaces_the_hook_line_and_is_checked(self):
         from clipbot import x
         it = {"title": "GTA 6: T", "tiktok_caption": "old hook\n\n#gta6", "x_text": "Would you have jumped too?"}
