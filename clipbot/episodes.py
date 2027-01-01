@@ -346,7 +346,8 @@ def footer():
     """Names come from the channel identity (common.IDENT, repo is public). A handle not in it is left out."""
     socials = [(n, common.IDENT.get(k)) for n, k in (("YouTube", "yt"), ("TikTok", "tiktok"), ("Instagram", "ig"))]
     lines = [f"{n}: @{h}" for n, h in socials if h]
-    return f"WATCH ME LIVE\n{common.live_platform()}: {common.live_url() or common.BRAND}" + ("\n\nSOCIALS\n" + "\n".join(lines) if lines else "")
+    site = (os.environ.get("SITE_URL") or "").strip()      # Leon 1 Jan 2027: his site in every episode description
+    return f"WATCH ME LIVE\n{common.live_platform()}: {common.live_url() or common.BRAND}" + (f"\n\nMy site: {site}" if site else "") + ("\n\nSOCIALS\n" + "\n".join(lines) if lines else "")
 
 
 def episode_notes(vod, s, e):

@@ -37,6 +37,8 @@ jobs:
     steps:
       - name: Anything due?
         id: q
+        env:
+          BSKY_APP_PASSWORD: ${{ secrets.BSKY_APP_PASSWORD }}
         run: |
           n=$(curl -sf -A clipbot -H "Authorization: Bearer $CLIPBOT_TOKEN" $CLIPBOT_WORKER/clipbot/igqueue | python3 -c "
           import sys, json, datetime
@@ -51,7 +53,14 @@ jobs:
           now = datetime.datetime.now(datetime.timezone.utc)
           print(sum(datetime.datetime.fromisoformat(i['at'].replace('Z', '+00:00')) <= now for i in q['items']))") || x=0
           echo "x due: $x"; echo "x=$x" >> "$GITHUB_OUTPUT"
-          echo "any=$([ "$n" != 0 ] || [ "$x" != 0 ] && echo 1 || echo 0)" >> "$GITHUB_OUTPUT"
+          b=$(curl -sf -A clipbot -H "Authorization: Bearer $CLIPBOT_TOKEN" $CLIPBOT_WORKER/clipbot/bsqueue | python3 -c "
+          import sys, json, datetime
+          q = json.load(sys.stdin)
+          now = datetime.datetime.now(datetime.timezone.utc)
+          print(sum(datetime.datetime.fromisoformat(i['at'].replace('Z', '+00:00')) <= now for i in q['items']))") || b=0
+          [ -n "$BSKY_APP_PASSWORD" ] || b=0
+          echo "bluesky due: $b"; echo "b=$b" >> "$GITHUB_OUTPUT"
+          echo "any=$([ "$n" != 0 ] || [ "$x" != 0 ] || [ "$b" != 0 ] && echo 1 || echo 0)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
       # Owner 2026-10-31: our own comment on each ClipBot Short once it is public (stdlib only, no installs).
       # Never blocks the Reels.
@@ -83,6 +92,14 @@ jobs:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
           X_DRY: ${{ inputs.dry || '0' }}
         run: python -m clipbot.x
+      # Owner 2027-01-01: the same clips on Bluesky, through its own free API.
+      - name: Post to Bluesky
+        if: always() && steps.q.outputs.b != '0' && steps.q.outputs.b != ''
+        env:
+          BSKY_HANDLE: ${{ secrets.BSKY_HANDLE }}
+          BSKY_APP_PASSWORD: ${{ secrets.BSKY_APP_PASSWORD }}
+          BSKY_DRY: ${{ inputs.dry || '0' }}
+        run: python -m clipbot.bluesky
       # Owner 2026-11-14: a Story on Instagram for each new episode once it is public. Off until vars.EP_STORY == '1'.
       - uses: actions/setup-python@v5
         if: always() && vars.EP_STORY == '1' && steps.q.outputs.any != '1'

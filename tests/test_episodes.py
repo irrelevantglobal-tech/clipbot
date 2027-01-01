@@ -13,6 +13,7 @@ import contextlib
 import io
 import os
 import unittest
+import unittest.mock
 from datetime import datetime
 from unittest import mock
 
@@ -172,6 +173,9 @@ class Alignment(unittest.TestCase):
 
 class Copy(unittest.TestCase):
     def test_title_ends_with_the_brand_and_is_never_trimmed(self):
+        self.assertNotIn("My site", E.footer())
+        with unittest.mock.patch.dict(os.environ, {"SITE_URL": "https://site.test"}):
+            self.assertIn("\n\nMy site: https://site.test", E.footer())
         self.assertEqual(E.title_for("GTA 6", 3, "I Robbed A Bank"), f"I Robbed A Bank | GTA 6 First Playthrough Ep 3 | {_ident.BRAND}")
         for k in (40, 60, 70, 85):                           # every hook the old format fitted still fits, never trimmed
             t = E.title_for("GTA 6", 3, "x" * k)
